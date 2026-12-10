@@ -97,8 +97,14 @@ func divegeom(fn string) error {
 			b.Flush()
 		}
 	}
-	if er != nil {
-		log.Fatal(er)
+	if er := w.Flush(); er != nil {
+		return er
+	}
+	if er := h.Flush(); er != nil {
+		return er
+	}
+	if er := b.Flush(); er != nil {
+		return er
 	}
 	return nil
 }
@@ -182,19 +188,20 @@ func mkIfcPipe(fl *os.File, num, danmen, zaimate, year string, hash, pipenum int
 		fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCDIRECTION((0.00000000, 0.00000000, 1.00000000));\n")
 		fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+9) + ", (#" + strconv.Itoa(hash+18) + "), 'Pipe Color Style');\n")
 		fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCPRESENTATIONSTYLEASSIGNMENT((#" + strconv.Itoa(hash+19) + "));\n")
-		if zaimate == "GAS" {
+		switch zaimate {
+		case "GAS":
 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Green', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Green 0xFA8072', 0.00000000, 0.50196078, 0.00000000);\n")
-		} else if zaimate == "NTT" {
+		case "NTT":
 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dodger Blue', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dodger Blue 0xFA8072', 0.11764706, 0.56470588, 1.00000000);\n")
-		} else if zaimate == "JOUSUI" {
+		case "JOUSUI":
 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Aqua', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Aquq 0xFA8072', 0.00000000, 1.00000000, 1.00000000);\n")
-		} else {
+		default:
 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dark Salmon', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dark Salmon 0xFA8072', 0.91372549, 0.58823529, 0.47843137);\n")
@@ -564,44 +571,45 @@ func main() {
 	combo := widget.NewSelect([]string{"1 system", "2 system", "3 system", "4 system", "5 system", "6 system", "7 system", "8 system", "9 system", "10 system", "11 system", "12 system", "13 system", "14 system", "15 system", "16 system", "17 system", "18 system", "19 system"}, func(value string) {
 		log.Println("", value)
 	})
-	combo.OnChanged = func(string) {
-		if combo.Selected == "1 system" {
+	combo.OnChanged = func(value string) {
+		switch value {
+		case "1 system":
 			cooridx = 0
-		} else if combo.Selected == "2 system" {
+		case "2 system":
 			cooridx = 1
-		} else if combo.Selected == "3 system" {
+		case "3 system":
 			cooridx = 2
-		} else if combo.Selected == "4 system" {
+		case "4 system":
 			cooridx = 3
-		} else if combo.Selected == "5 system" {
+		case "5 system":
 			cooridx = 4
-		} else if combo.Selected == "6 system" {
+		case "6 system":
 			cooridx = 5
-		} else if combo.Selected == "7 system" {
+		case "7 system":
 			cooridx = 6
-		} else if combo.Selected == "8 system" {
+		case "8 system":
 			cooridx = 7
-		} else if combo.Selected == "9 system" {
+		case "9 system":
 			cooridx = 8
-		} else if combo.Selected == "10 system" {
+		case "10 system":
 			cooridx = 9
-		} else if combo.Selected == "11 system" {
+		case "11 system":
 			cooridx = 10
-		} else if combo.Selected == "12 system" {
+		case "12 system":
 			cooridx = 11
-		} else if combo.Selected == "13 system" {
+		case "13 system":
 			cooridx = 12
-		} else if combo.Selected == "14 system" {
+		case "14 system":
 			cooridx = 13
-		} else if combo.Selected == "15 system" {
+		case "15 system":
 			cooridx = 14
-		} else if combo.Selected == "16 system" {
+		case "16 system":
 			cooridx = 15
-		} else if combo.Selected == "17 system" {
+		case "17 system":
 			cooridx = 16
-		} else if combo.Selected == "18 system" {
+		case "18 system":
 			cooridx = 17
-		} else if combo.Selected == "19 system" {
+		case "19 system":
 			cooridx = 18
 		}
 	}
@@ -842,6 +850,9 @@ func main() {
 				stary = append(stary, "#"+strconv.Itoa(strhs))
 				// log.Println("stary: ", stary)
 			}
+			if err := scanner.Err(); err != nil {
+				log.Printf("管路データの読み込みエラー: %v", err)
+			}
 
 			// 人孔のファイルを開く
 			fp2, er := os.Open("data/manhole_list.txt")
@@ -877,6 +888,9 @@ func main() {
 				stary = append(stary, "#"+strconv.Itoa(strhs))
 				// log.Println("stary: ", stary)
 			}
+			if err := scanner2.Err(); err != nil {
+				log.Printf("人孔データの読み込みエラー: %v", err)
+			}
 
 			// ボックス（ハンドホール）のファイルを開く
 			fp3, er := os.Open("data/box_list.txt")
@@ -908,6 +922,9 @@ func main() {
 				// log.Println("hash: ", hash)
 				stary = append(stary, "#"+strconv.Itoa(strhs))
 				// log.Println("stary: ", stary)
+			}
+			if err := scanner3.Err(); err != nil {
+				log.Printf("ボックスデータの読み込みエラー: %v", err)
 			}
 
 			// IfcRelAggregatesの出力
