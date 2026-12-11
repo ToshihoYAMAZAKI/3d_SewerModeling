@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -19,6 +20,17 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/google/uuid"
 )
+
+type TextStyle struct {
+	Bold      bool
+	Italic    bool
+	Monospace bool
+}
+
+type ZProfile struct {
+	Dist float64 // 始点からの平面累積距離 (m)
+	Z    float64 // 管中心高または管底高 (m)
+}
 
 // divegeomはGeoJSONファイルからデータがある行のみを抽出してファイルに書き出す
 func divegeom(fn string) error {
@@ -145,345 +157,539 @@ func distVerts(x1, y1, x2, y2 float64) (dist float64) {
 }
 
 // mkIfcPipeは下水道管渠のデータからIFCデータを作成する
-func mkIfcPipe(fl *os.File, num, danmen, zaimate, year string, hash, pipenum int, lenlist, elvlist []float64, naiW, gaiW, kanatsu, joryuelv float64, cords [][]float64) (strhs, hsend int) {
-	var pipehslist []string
-	var prosetlist []string
+// func mkIfcPipe(fl *os.File, num, danmen, zaimate, year string, hash, pipenum int, lenlist, elvlist []float64, naiW, gaiW, kanatsu, joryuelv float64, cords [][]float64) (strhs, hsend int) {
+// 	var pipehslist []string
+// 	var prosetlist []string
 
-	bs_id := mkuuid()
-	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', $, $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
-	fl.WriteString(storey)
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((0., 0., 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
-	// stary = append(stary, "#"+strconv.Itoa(hash+1))
-	strhs = hash + 1
-	stlc := hash + 2
-	hash = hash + 6
-	// log.Println("stary: ", stary)
-	for i := 0; i < pipenum; i++ {
-		fs_id := mkuuid()
-		fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCFLOWSEGMENT('" + fs_id + "', #2, $, $, $, #" + strconv.Itoa(hash+2) + ", #" + strconv.Itoa(hash+7) + ", $);\n")
-		fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#" + strconv.Itoa(stlc) + ", #" + strconv.Itoa(hash+3) + ");\n")
+// 	bs_id := mkuuid()
+// 	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', $, $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
+// 	fl.WriteString(storey)
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((0., 0., 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
+// 	// stary = append(stary, "#"+strconv.Itoa(hash+1))
+// 	strhs = hash + 1
+// 	stlc := hash + 2
+// 	hash = hash + 6
+// 	// log.Println("stary: ", stary)
+// 	for i := 0; i < pipenum; i++ {
+// 		fs_id := mkuuid()
+// 		fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCFLOWSEGMENT('" + fs_id + "', #2, $, $, $, #" + strconv.Itoa(hash+2) + ", #" + strconv.Itoa(hash+7) + ", $);\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#" + strconv.Itoa(stlc) + ", #" + strconv.Itoa(hash+3) + ");\n")
 
-		fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
-		fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[i][0]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(cords[i][1]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(elvlist[i]*1000, 'E', -1, 64) + "));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[i][0]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(cords[i][1]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(elvlist[i]*1000, 'E', -1, 64) + "));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
 
-		fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCPRODUCTDEFINITIONSHAPE($, $, (#" + strconv.Itoa(hash+8) + "));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSoild', (#" + strconv.Itoa(hash+9) + "));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+10) + ", #" + strconv.Itoa(hash+13) + ", #" + strconv.Itoa(hash+16) + ", " + strconv.FormatFloat(lenlist[i]*1000, 'E', -1, 64) + ");\n")
-		fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(gaiW/2, 'E', -1, 64) + ", " + strconv.FormatFloat(kanatsu, 'E', -1, 64) + ");\n")
-		fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+12) + ", $);\n")
-		fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000));\n")
-		// fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[i][0], 'E', -1, 64) + ", " + strconv.FormatFloat(cords[i][1], 'E', -1, 64) + "));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+14) + ", #" + strconv.Itoa(hash+15) + ", #" + strconv.Itoa(hash+16) + ");\n")
-		fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000, " + strconv.FormatFloat(naiW, 'E', -1, 64) + "));\n")
-		x_dir := (cords[i+1][0] - cords[i][0]) * 1000
-		y_dir := (cords[i+1][1] - cords[i][1]) * 1000
-		z_dir := (elvlist[i+1] - elvlist[i]) * 1000
-		fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCDIRECTION((" + strconv.FormatFloat(x_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(y_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(z_dir, 'E', -1, 64) + "));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCDIRECTION((0.00000000, 0.00000000, 1.00000000));\n")
-		fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+9) + ", (#" + strconv.Itoa(hash+18) + "), 'Pipe Color Style');\n")
-		fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCPRESENTATIONSTYLEASSIGNMENT((#" + strconv.Itoa(hash+19) + "));\n")
-		switch zaimate {
-		case "GAS":
-			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Green', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
-			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
-			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Green 0xFA8072', 0.00000000, 0.50196078, 0.00000000);\n")
-		case "NTT":
-			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dodger Blue', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
-			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
-			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dodger Blue 0xFA8072', 0.11764706, 0.56470588, 1.00000000);\n")
-		case "JOUSUI":
-			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Aqua', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
-			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
-			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Aquq 0xFA8072', 0.00000000, 1.00000000, 1.00000000);\n")
-		default:
-			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dark Salmon', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
-			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
-			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dark Salmon 0xFA8072', 0.91372549, 0.58823529, 0.47843137);\n")
-		}
-		hashfs := hash + 1
-		pipehslist = append(pipehslist, strconv.Itoa(hashfs))
-		hash = hash + 21
-	}
-	ss_id := mkuuid()
-	pipehstxt := strings.Join(pipehslist, ", #")
-	fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, 'Relationship to SpatialStructure', 'Relationship to SpatialStructure Test', (#" + pipehstxt + "), #" + strconv.Itoa(strhs) + ");\n")
-	ps_id := mkuuid()
-	pshs := hash + 3
-	for i := 0; i < 7; i++ {
-		pshstxt := strconv.Itoa(pshs)
-		prosetlist = append(prosetlist, pshstxt)
-		pshs = pshs + 1
-	}
-	prosettxt := strings.Join(prosetlist, ", #")
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCPROPERTYSET('" + ps_id + "', #2, '管渠', $, (#" + prosettxt + "), #" + strconv.Itoa(strhs) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCPROPERTYSINGLEVALUE('施設番号', $, num, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCPROPERTYSINGLEVALUE('施工年度', $, " + year + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCPROPERTYSINGLEVALUE('断面形状', $, " + danmen + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCPROPERTYSINGLEVALUE('管材質', $, " + zaimate + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCPROPERTYSINGLEVALUE('内法幅', $, " + strconv.FormatFloat(naiW, 'E', -1, 64) + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCPROPERTYSINGLEVALUE('上流側管底高', $, " + strconv.FormatFloat(joryuelv, 'E', -1, 64) + ", 'mm');\n")
-	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCPROPERTYSINGLEVALUE('下流側管底高', $, " + strconv.FormatFloat(joryuelv, 'E', -1, 64) + ", 'mm');\n")
-	hsend = hash + 9
+// 		fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCPRODUCTDEFINITIONSHAPE($, $, (#" + strconv.Itoa(hash+8) + "));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSoild', (#" + strconv.Itoa(hash+9) + "));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+10) + ", #" + strconv.Itoa(hash+13) + ", #" + strconv.Itoa(hash+16) + ", " + strconv.FormatFloat(lenlist[i]*1000, 'E', -1, 64) + ");\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(gaiW/2, 'E', -1, 64) + ", " + strconv.FormatFloat(kanatsu, 'E', -1, 64) + ");\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+12) + ", $);\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000));\n")
+// 		// fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[i][0], 'E', -1, 64) + ", " + strconv.FormatFloat(cords[i][1], 'E', -1, 64) + "));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+14) + ", #" + strconv.Itoa(hash+15) + ", #" + strconv.Itoa(hash+16) + ");\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000, " + strconv.FormatFloat(naiW, 'E', -1, 64) + "));\n")
+// 		x_dir := (cords[i+1][0] - cords[i][0]) * 1000
+// 		y_dir := (cords[i+1][1] - cords[i][1]) * 1000
+// 		z_dir := (elvlist[i+1] - elvlist[i]) * 1000
+// 		fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCDIRECTION((" + strconv.FormatFloat(x_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(y_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(z_dir, 'E', -1, 64) + "));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCDIRECTION((0.00000000, 0.00000000, 1.00000000));\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+9) + ", (#" + strconv.Itoa(hash+18) + "), 'Pipe Color Style');\n")
+// 		fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCPRESENTATIONSTYLEASSIGNMENT((#" + strconv.Itoa(hash+19) + "));\n")
+// 		switch zaimate {
+// 		case "GAS":
+// 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Green', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Green 0xFA8072', 0.00000000, 0.50196078, 0.00000000);\n")
+// 		case "NTT":
+// 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dodger Blue', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dodger Blue 0xFA8072', 0.11764706, 0.56470588, 1.00000000);\n")
+// 		case "JOUSUI":
+// 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Aqua', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Aquq 0xFA8072', 0.00000000, 1.00000000, 1.00000000);\n")
+// 		default:
+// 			fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCSURFACESTYLE('Color Dark Salmon', .BOTH., (#" + strconv.Itoa(hash+20) + "));\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+21) + ");\n")
+// 			fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCOLOURRGB('Dark Salmon 0xFA8072', 0.91372549, 0.58823529, 0.47843137);\n")
+// 		}
+// 		hashfs := hash + 1
+// 		pipehslist = append(pipehslist, strconv.Itoa(hashfs))
+// 		hash = hash + 21
+// 	}
+// 	ss_id := mkuuid()
+// 	pipehstxt := strings.Join(pipehslist, ", #")
+// 	fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, 'Relationship to SpatialStructure', 'Relationship to SpatialStructure Test', (#" + pipehstxt + "), #" + strconv.Itoa(strhs) + ");\n")
+// 	ps_id := mkuuid()
+// 	pshs := hash + 3
+// 	for i := 0; i < 7; i++ {
+// 		pshstxt := strconv.Itoa(pshs)
+// 		prosetlist = append(prosetlist, pshstxt)
+// 		pshs = pshs + 1
+// 	}
+// 	prosettxt := strings.Join(prosetlist, ", #")
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCPROPERTYSET('" + ps_id + "', #2, '管渠', $, (#" + prosettxt + "), #" + strconv.Itoa(strhs) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCPROPERTYSINGLEVALUE('施設番号', $, num, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCPROPERTYSINGLEVALUE('施工年度', $, " + year + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCPROPERTYSINGLEVALUE('断面形状', $, " + danmen + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCPROPERTYSINGLEVALUE('管材質', $, " + zaimate + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCPROPERTYSINGLEVALUE('内法幅', $, " + strconv.FormatFloat(naiW, 'E', -1, 64) + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCPROPERTYSINGLEVALUE('上流側管底高', $, " + strconv.FormatFloat(joryuelv, 'E', -1, 64) + ", 'mm');\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCPROPERTYSINGLEVALUE('下流側管底高', $, " + strconv.FormatFloat(joryuelv, 'E', -1, 64) + ", 'mm');\n")
+// 	hsend = hash + 9
 
-	return strhs, hsend
-}
+// 	return strhs, hsend
+// }
 
 // mkIfcMHoleは下水道人孔のデータからIFCデータを作成する
-func mkIfcMHole(fl *os.File, num, katashiki, zaimate string, hash int, jibanko, karyuelv float64, cords []float64) (strhs, hsend int) {
-	var prosetlist []string
+// func mkIfcMHole(fl *os.File, num, katashiki, zaimate string, hash int, jibanko, karyuelv float64, cords []float64) (strhs, hsend int) {
+// 	var prosetlist []string
 
-	// マンホール蓋の高さ
-	huta := 110.0
-	// マンホール蓋の直径
-	// var hutapai = []float64{300.0, 400.0, 600.0, 900.0}
-	hutapai := 600.0
-	// 調整リング1の高さ（組立マンホール）
-	ring := 110.0
-	// 調整リング2の高さ（組立マンホール）
-	// var h1 = []float64{50, 100, 150}
-	// マンホールの内径（組立マンホール）
-	// var pai_list = []float64{900.0, 1200.0, 1500.0, 1800.0, 2200.0}
-	// // 斜壁ブロックの高さ（組立マンホール）
-	// var h2 = []float64{300, 450, 600}
-	// // 直壁ブロックの高さ（組立マンホール）
-	// var h3 = []float64{300, 600, 900, 1200, 1500, 1800, 2100, 2400}
-	// // 躯体ブロックの高さ（組立マンホール）
-	// var h4 = []float64{600, 900, 1200, 1500, 1800, 2100, 2400}
-	// // 底板ブロックの高さ（組立マンホール）
-	// var h5 = []float64{130, 150}
-	// // 調整リングの管厚（組立マンホール）
-	// var t1 = []float64{83.0, 100.0, 125.0, 150.0, 190.0}
-	t1 := 100.0
-	// 躯体ブロックの管厚（組立マンホール）
-	// var t2 = []float64{83.0, 100.0, 125.0, 150.0, 190.0}
-	// 下流側管底高さと人孔底との差（組立マンホール）
-	var h6 = []float64{160, 210}
-	// // 砕石基礎の高さ
-	// var kiso = []float64{210.0}
+// 	// マンホール蓋の高さ
+// 	huta := 110.0
+// 	// マンホール蓋の直径
+// 	// var hutapai = []float64{300.0, 400.0, 600.0, 900.0}
+// 	hutapai := 600.0
+// 	// 調整リング1の高さ（組立マンホール）
+// 	ring := 110.0
+// 	// 調整リング2の高さ（組立マンホール）
+// 	// var h1 = []float64{50, 100, 150}
+// 	// マンホールの内径（組立マンホール）
+// 	// var pai_list = []float64{900.0, 1200.0, 1500.0, 1800.0, 2200.0}
+// 	// // 斜壁ブロックの高さ（組立マンホール）
+// 	// var h2 = []float64{300, 450, 600}
+// 	// // 直壁ブロックの高さ（組立マンホール）
+// 	// var h3 = []float64{300, 600, 900, 1200, 1500, 1800, 2100, 2400}
+// 	// // 躯体ブロックの高さ（組立マンホール）
+// 	// var h4 = []float64{600, 900, 1200, 1500, 1800, 2100, 2400}
+// 	// // 底板ブロックの高さ（組立マンホール）
+// 	// var h5 = []float64{130, 150}
+// 	// // 調整リングの管厚（組立マンホール）
+// 	// var t1 = []float64{83.0, 100.0, 125.0, 150.0, 190.0}
+// 	t1 := 100.0
+// 	// 躯体ブロックの管厚（組立マンホール）
+// 	// var t2 = []float64{83.0, 100.0, 125.0, 150.0, 190.0}
+// 	// 下流側管底高さと人孔底との差（組立マンホール）
+// 	var h6 = []float64{160, 210}
+// 	// // 砕石基礎の高さ
+// 	// var kiso = []float64{210.0}
 
-	// 地盤の高さ
-	// log.Println("地盤の高さ(mm): ", jibanko*1000)
+// 	// 地盤の高さ
+// 	// log.Println("地盤の高さ(mm): ", jibanko*1000)
 
-	// 人孔底面の深さ
-	var dep float64
-	dep = karyuelv*1000 - h6[0]
-	// 地盤面から人孔底面までの長さ
-	var diff float64
-	diff = jibanko*1000 - dep
-	// if karyuelv == 0 {
-	// 	dep = 0
-	// 	diff = 0
-	// } else {
-	// 	dep = karyuelv*1000 - h6[0]
-	// 	diff = jibanko*1000 - dep
-	// }
-	// log.Println("人孔底面の深さ(mm): ", dep)
-	// log.Println("人孔底面からの長さ(mm): ", diff)
+// 	// 人孔底面の深さ
+// 	var dep float64
+// 	dep = karyuelv*1000 - h6[0]
+// 	// 地盤面から人孔底面までの長さ
+// 	var diff float64
+// 	diff = jibanko*1000 - dep
+// 	// if karyuelv == 0 {
+// 	// 	dep = 0
+// 	// 	diff = 0
+// 	// } else {
+// 	// 	dep = karyuelv*1000 - h6[0]
+// 	// 	diff = jibanko*1000 - dep
+// 	// }
+// 	// log.Println("人孔底面の深さ(mm): ", dep)
+// 	// log.Println("人孔底面からの長さ(mm): ", diff)
 
-	// // マンホール蓋上部から人孔底面までの深さ
-	// H := huta(110.0) + ring(110.0) + h1[0] + h2[0] + h3[0] + h4[0]
-	// depとHが一致するようにh1，h2，h3，h4を組み合わせる
-	var pai1 float64
-	var pai2 float64
-	var ecty float64
-	var ring2 float64
-	var shaw1 float64
-	var tyoku float64
-	var kutai float64
-	var shaw2 float64
-	var t2 float64
-	// 底版ブロックの高さ
-	var teiban float64
-	// 基礎の高さ
-	kiso := 200.0
+// 	// // マンホール蓋上部から人孔底面までの深さ
+// 	// H := huta(110.0) + ring(110.0) + h1[0] + h2[0] + h3[0] + h4[0]
+// 	// depとHが一致するようにh1，h2，h3，h4を組み合わせる
+// 	var pai1 float64
+// 	var pai2 float64
+// 	var ecty float64
+// 	var ring2 float64
+// 	var shaw1 float64
+// 	var tyoku float64
+// 	var kutai float64
+// 	var shaw2 float64
+// 	var t2 float64
+// 	// 底版ブロックの高さ
+// 	var teiban float64
+// 	// 基礎の高さ
+// 	kiso := 200.0
 
-	pai1, pai2, ecty, ring2, shaw1, tyoku, kutai, shaw2, t2, teiban = pkg.AssyMH(katashiki, diff, hutapai, t1)
-	// log.Println("ring2: ", ring2)
-	// log.Println("shaw1: ", shaw1)
-	// log.Println("tyoku: ", tyoku)
-	// log.Println("kutai: ", kutai)
-	log.Println("shaw2: ", shaw2)
-	// マンホール蓋上面～調整リング下端までの長さ
-	// dif1 := huta + ring + ring2
-	// log.Println("調整リング下端までの長さ(mm): ", dif1)
+// 	pai1, pai2, ecty, ring2, shaw1, tyoku, kutai, shaw2, t2, teiban = pkg.AssyMH(katashiki, diff, hutapai, t1)
+// 	// log.Println("ring2: ", ring2)
+// 	// log.Println("shaw1: ", shaw1)
+// 	// log.Println("tyoku: ", tyoku)
+// 	// log.Println("kutai: ", kutai)
+// 	log.Println("shaw2: ", shaw2)
+// 	// マンホール蓋上面～調整リング下端までの長さ
+// 	// dif1 := huta + ring + ring2
+// 	// log.Println("調整リング下端までの長さ(mm): ", dif1)
 
-	bs_id := mkuuid()
-	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
-	fl.WriteString(storey)
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[0]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(cords[1]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(jibanko*1000, 'E', -1, 64) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
-	strhs = hash + 1
-	stlc := hash + 2
-	// log.Println("stary: ", stary)
-	hash = hash + 6
+// 	bs_id := mkuuid()
+// 	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
+// 	fl.WriteString(storey)
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(cords[0]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(cords[1]*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(jibanko*1000, 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
+// 	strhs = hash + 1
+// 	stlc := hash + 2
+// 	// log.Println("stary: ", stary)
+// 	hash = hash + 6
 
-	ft_id := mkuuid()
-	fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCFLOWTERMINAL('" + ft_id + "', #2, '', $, $, #" + strconv.Itoa(stlc) + ", #" + strconv.Itoa(hash+2) + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCPRODUCTDEFINITIONSHAPE($, $, (#" + strconv.Itoa(hash+3) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSoild', (#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+13) + ", #" + strconv.Itoa(hash+20) + ", #" + strconv.Itoa(hash+25) + ", #" + strconv.Itoa(hash+29) + ", #" + strconv.Itoa(hash+34) + "));\n")
-	// マンホール蓋
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+9) + ", " + strconv.FormatFloat(float64(huta), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+6) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(-ecty/2, 'E', -1, 64) + ", 0., 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64(hutapai)/2, 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+13) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
-	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCDIRECTION((0.00000000, 0.00000000, 1.00000000));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCDIRECTION((0.00000000, 0.00000000, -1.00000000));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+12) + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000));\n")
-	// リング部
-	fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+14) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(ring+ring2), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((hutapai)/2+t1), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t1), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+13) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
-	fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCPRESENTATIONSTYLEASSIGNMENT((#" + strconv.Itoa(hash+17) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCSURFACESTYLE('Color Lightblue', .BOTH., (#" + strconv.Itoa(hash+18) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+19) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCCOLOURRGB('Lightblue 0xADD8E6', 0.67843137, 0.84705882, 0.90196078);\n")
-	// 斜壁ブロック
-	fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+21) + ", #" + strconv.Itoa(hash+22) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(shaw1), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((hutapai)/2+t2), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t2), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+22) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+23) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+23) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2), 'E', -1, 64) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+24) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+20) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
+// 	ft_id := mkuuid()
+// 	fl.WriteString("#" + strconv.Itoa(hash+1) + " = IFCFLOWTERMINAL('" + ft_id + "', #2, '', $, $, #" + strconv.Itoa(stlc) + ", #" + strconv.Itoa(hash+2) + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCPRODUCTDEFINITIONSHAPE($, $, (#" + strconv.Itoa(hash+3) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSoild', (#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+13) + ", #" + strconv.Itoa(hash+20) + ", #" + strconv.Itoa(hash+25) + ", #" + strconv.Itoa(hash+29) + ", #" + strconv.Itoa(hash+34) + "));\n")
+// 	// マンホール蓋
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+9) + ", " + strconv.FormatFloat(float64(huta), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+6) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(-ecty/2, 'E', -1, 64) + ", 0., 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64(hutapai)/2, 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+13) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCDIRECTION((0.00000000, 0.00000000, 1.00000000));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCDIRECTION((0.00000000, 0.00000000, -1.00000000));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+12) + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCCARTESIANPOINT((0.00000000, 0.00000000));\n")
+// 	// リング部
+// 	fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+14) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(ring+ring2), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((hutapai)/2+t1), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t1), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+13) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCPRESENTATIONSTYLEASSIGNMENT((#" + strconv.Itoa(hash+17) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCSURFACESTYLE('Color Lightblue', .BOTH., (#" + strconv.Itoa(hash+18) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCSURFACESTYLESHADING(#" + strconv.Itoa(hash+19) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCCOLOURRGB('Lightblue 0xADD8E6', 0.67843137, 0.84705882, 0.90196078);\n")
+// 	// 斜壁ブロック
+// 	fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+21) + ", #" + strconv.Itoa(hash+22) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(shaw1), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+21) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((hutapai)/2+t2), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t2), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+22) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+23) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+23) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2), 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+24) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+20) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
 
-	fl.WriteString("#" + strconv.Itoa(hash+25) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+26) + ", #" + strconv.Itoa(hash+27) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(huta), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+26) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64(pai1)/2, 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+27) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+28) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+28) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2), 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+25) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+26) + ", #" + strconv.Itoa(hash+27) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(huta), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+26) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64(pai1)/2, 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+27) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+28) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+28) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2), 'E', -1, 64) + "));\n")
 
-	// 直壁ブロック・躯体ブロック
-	fl.WriteString("#" + strconv.Itoa(hash+29) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+30) + ", #" + strconv.Itoa(hash+31) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(tyoku+kutai), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+30) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((pai2)/2+t2), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t2), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+31) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+32) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+32) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2+shaw1), 'E', -1, 64) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+33) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+29) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
-	// 底版ブロック・基礎
-	fl.WriteString("#" + strconv.Itoa(hash+34) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+35) + ", #" + strconv.Itoa(hash+36) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(teiban+kiso), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+35) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((pai2)/2+t2+75), 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+36) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+37) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+37) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2+shaw1+tyoku+kutai), 'E', -1, 64) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+38) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+28) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
+// 	// 直壁ブロック・躯体ブロック
+// 	fl.WriteString("#" + strconv.Itoa(hash+29) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+30) + ", #" + strconv.Itoa(hash+31) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(tyoku+kutai), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+30) + " = IFCCIRCLEHOLLOWPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((pai2)/2+t2), 'E', -1, 64) + ", " + strconv.FormatFloat(float64(t2), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+31) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+32) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+32) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2+shaw1), 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+33) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+29) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
+// 	// 底版ブロック・基礎
+// 	fl.WriteString("#" + strconv.Itoa(hash+34) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+35) + ", #" + strconv.Itoa(hash+36) + ", #" + strconv.Itoa(hash+10) + ", " + strconv.FormatFloat(float64(teiban+kiso), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+35) + " = IFCCIRCLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+11) + ", " + strconv.FormatFloat(float64((pai2)/2+t2+75), 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+36) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+37) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+37) + " = IFCCARTESIANPOINT((0., 0., " + strconv.FormatFloat(-(ring+ring2+shaw1+tyoku+kutai), 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+38) + " = IFCSTYLEDITEM(#" + strconv.Itoa(hash+28) + ", (#" + strconv.Itoa(hash+16) + "), 'Manhole Color Style');\n")
 
-	ss_id := mkuuid()
-	fl.WriteString("#" + strconv.Itoa(hash+39) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, '', '', (#" + strconv.Itoa(hash+1) + "), #" + strconv.Itoa(strhs) + ");\n")
+// 	ss_id := mkuuid()
+// 	fl.WriteString("#" + strconv.Itoa(hash+39) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, '', '', (#" + strconv.Itoa(hash+1) + "), #" + strconv.Itoa(strhs) + ");\n")
 
-	mh_id := mkuuid()
-	pshs := hash + 1
-	for i := 0; i < 4; i++ {
-		pshstxt := strconv.Itoa(pshs)
-		prosetlist = append(prosetlist, pshstxt)
-		pshs = pshs + 1
-	}
-	prosettxt := strings.Join(prosetlist, ", #")
-	fl.WriteString("#" + strconv.Itoa(hash+40) + " = IFCPROPERTYSET('" + mh_id + "', #2, '人孔', $, (#" + prosettxt + "), #" + strconv.Itoa(strhs) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+41) + " = IFCPROPERTYSINGLEVALUE('施設番号', $, num, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+42) + " = IFCPROPERTYSINGLEVALUE('型式', $, " + katashiki + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+43) + " = IFCPROPERTYSINGLEVALUE('材質', $, " + zaimate + ", $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+44) + " = IFCPROPERTYSINGLEVALUE('地盤高', $, " + strconv.FormatFloat(jibanko, 'E', -1, 64) + ", 'm');\n")
-	hsend = hash + 44
+// 	mh_id := mkuuid()
+// 	pshs := hash + 1
+// 	for i := 0; i < 4; i++ {
+// 		pshstxt := strconv.Itoa(pshs)
+// 		prosetlist = append(prosetlist, pshstxt)
+// 		pshs = pshs + 1
+// 	}
+// 	prosettxt := strings.Join(prosetlist, ", #")
+// 	fl.WriteString("#" + strconv.Itoa(hash+40) + " = IFCPROPERTYSET('" + mh_id + "', #2, '人孔', $, (#" + prosettxt + "), #" + strconv.Itoa(strhs) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+41) + " = IFCPROPERTYSINGLEVALUE('施設番号', $, num, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+42) + " = IFCPROPERTYSINGLEVALUE('型式', $, " + katashiki + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+43) + " = IFCPROPERTYSINGLEVALUE('材質', $, " + zaimate + ", $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+44) + " = IFCPROPERTYSINGLEVALUE('地盤高', $, " + strconv.FormatFloat(jibanko, 'E', -1, 64) + ", 'm');\n")
+// 	hsend = hash + 44
 
-	return strhs, hsend
-}
+// 	return strhs, hsend
+// }
 
 // mkIfcBoxは各種管路の地上機器・ハンドホールのデータからIFCデータを作成する
-func mkIfcBox(fl *os.File, num string, hash int, width, height, jibanko, bottom float64, cords [][]float64) (strhs, hsend int) {
-	// 地盤面（ハンドホール蓋）の高さ
-	log.Println("jibanko= ", jibanko)
-	// ボックス上面（蓋）の横幅
-	log.Println("width= ", width)
-	// ボックス上面（蓋）のタテ幅
-	log.Println("height= ", height)
-	// ボックス上面（蓋）からの深さ
-	depth := (jibanko - bottom) * 1000
-	log.Println("depth= ", depth)
-	// ボックス（蓋）の中心座標を求める
-	// ボックス（蓋）の頂点数
-	len_num := len(cords)
-	// ✕座標の平均値
-	var x_sum = 0.0
-	for i := 0; i < len_num; i++ {
-		x_sum = x_sum + cords[i][0]
+// func mkIfcBox(fl *os.File, num string, hash int, width, height, jibanko, bottom float64, cords [][]float64) (strhs, hsend int) {
+// 	// 地盤面（ハンドホール蓋）の高さ
+// 	log.Println("jibanko= ", jibanko)
+// 	// ボックス上面（蓋）の横幅
+// 	log.Println("width= ", width)
+// 	// ボックス上面（蓋）のタテ幅
+// 	log.Println("height= ", height)
+// 	// ボックス上面（蓋）からの深さ
+// 	depth := (jibanko - bottom) * 1000
+// 	log.Println("depth= ", depth)
+// 	// ボックス（蓋）の中心座標を求める
+// 	// ボックス（蓋）の頂点数
+// 	len_num := len(cords)
+// 	// ✕座標の平均値
+// 	var x_sum = 0.0
+// 	for i := 0; i < len_num; i++ {
+// 		x_sum = x_sum + cords[i][0]
+// 	}
+// 	x_cen := x_sum / float64(len_num)
+// 	log.Println("✕中心座標= ", x_cen)
+// 	// Ｙ座標の平均値
+// 	var y_sum = 0.0
+// 	for i := 0; i < len_num; i++ {
+// 		y_sum = y_sum + cords[i][1]
+// 	}
+// 	y_cen := y_sum / float64(len_num)
+// 	log.Println("Ｙ中心座標= ", y_cen)
+// 	// ボックス（蓋）の回転角度を求める
+// 	// 隣り合う２辺の角度を求める
+// 	var x_dir float64
+// 	var y_dir float64
+// 	for i := 0; i < len_num-1; i++ {
+// 		ax := cords[i+1][0] - cords[i][0]
+// 		ay := cords[i+1][1] - cords[i][1]
+// 		bx := cords[(i-1+len_num)%len_num][0] - cords[i][0]
+// 		by := cords[(i-1+len_num)%len_num][1] - cords[i][1]
+// 		deg := pkg.CrossAngl(ax, ay, bx, by)
+// 		if 85.0 < deg && deg < 95.0 {
+// 			x_dir = math.Pow(ax, 2) / (math.Pow(ax, 2) + math.Pow(ay, 2))
+// 			log.Println("x_dir= ", x_dir)
+// 			y_dir = math.Pow(ay, 2) / (math.Pow(ax, 2) + math.Pow(ay, 2))
+// 			log.Println("y_dir= ", y_dir)
+// 		}
+// 	}
+
+// 	bs_id := mkuuid()
+// 	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
+// 	fl.WriteString(storey)
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((0., 0., 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
+// 	strhs = hash + 1
+// 	hash = hash + 6
+
+// 	fu_id := mkuuid()
+// 	stryele := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGELEMENTPROXY('" + fu_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", #" + strconv.Itoa(hash+9) + ", $, $);\n"
+// 	fl.WriteString(stryele)
+// 	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+8) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(x_cen*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(y_cen*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(bottom*1000, 'E', -1, 64) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+6) + ", #" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+8) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCCARTESIANPOINT((0., -0., 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCDIRECTION((0., 0., 1.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCDIRECTION((" + strconv.FormatFloat(x_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(y_dir, 'E', -1, 64) + ", 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCPRODUCTDEFINITIONSHAPE('', '', (#" + strconv.Itoa(hash+10) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'MappedRepresentation', (#" + strconv.Itoa(hash+11) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCMAPPEDITEM(#" + strconv.Itoa(hash+12) + ", #" + strconv.Itoa(hash+13) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCREPRESENTATIONMAP(#" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+14) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCCARTESIANTRANSFORMATIONOPERATOR3D($, $, #" + strconv.Itoa(hash+6) + ", $, $);\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSolid', (#" + strconv.Itoa(hash+15) + "));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+16) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+7) + ", " + strconv.FormatFloat(depth, 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCRECTANGLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+17) + ", " + strconv.FormatFloat(width/2*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(height/2*1000, 'E', -1, 64) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+18) + ", #" + strconv.Itoa(hash+19) + ");\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCCARTESIANPOINT((0., 0.));\n")
+// 	fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCDIRECTION((1., 0.));\n")
+
+// 	ss_id := mkuuid()
+// 	fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, '', '', (#" + strconv.Itoa(hash+1) + "), #" + strconv.Itoa(strhs) + ");\n")
+// 	hsend = hash + 20
+
+// 	return strhs, hsend
+// }
+
+// merge3DPathMM は平面折れ点と縦断変化点を統合し、mm単位の最小3D座標リストを返す
+func merge3DPathMM(path2D [][]float64, zProfiles []ZProfile) [][]float64 {
+	if len(cords) < 2 || len(zProfiles) == 0 {
+		return nil
 	}
-	x_cen := x_sum / float64(len_num)
-	log.Println("✕中心座標= ", x_cen)
-	// Ｙ座標の平均値
-	var y_sum = 0.0
-	for i := 0; i < len_num; i++ {
-		y_sum = y_sum + cords[i][1]
+
+	// 1. 平面頂点の累積距離 (m)
+	xyDists := make([]float64, len(path2D))
+	xyDists[0] = 0.0
+	for i := 1; i < len(cords); i++ {
+
+		xyDists[i] = xyDists[i-1] + distVerts(cords[i-1][0], cords[i-1][1], cords[i][0], cords[i][1])
 	}
-	y_cen := y_sum / float64(len_num)
-	log.Println("Ｙ中心座標= ", y_cen)
-	// ボックス（蓋）の回転角度を求める
-	// 隣り合う２辺の角度を求める
-	var x_dir float64
-	var y_dir float64
-	for i := 0; i < len_num-1; i++ {
-		ax := cords[i+1][0] - cords[i][0]
-		ay := cords[i+1][1] - cords[i][1]
-		bx := cords[(i-1+len_num)%len_num][0] - cords[i][0]
-		by := cords[(i-1+len_num)%len_num][1] - cords[i][1]
-		deg := pkg.CrossAngl(ax, ay, bx, by)
-		if 85.0 < deg && deg < 95.0 {
-			x_dir = math.Pow(ax, 2) / (math.Pow(ax, 2) + math.Pow(ay, 2))
-			log.Println("x_dir= ", x_dir)
-			y_dir = math.Pow(ay, 2) / (math.Pow(ax, 2) + math.Pow(ay, 2))
-			log.Println("y_dir= ", y_dir)
+	totalLen := xyDists[len(xyDists)-1]
+
+	// 2. 平面・縦断の全変化点距離を収集してソート
+	var allDists []float64
+	allDists = append(allDists, xyDists...)
+	for _, zp := range zProfiles {
+		if zp.Dist >= 0 && zp.Dist <= totalLen {
+			allDists = append(allDists, zp.Dist)
+		}
+	}
+	// バブルソートまたは sort.Float64s
+	for i := 0; i < len(allDists)-1; i++ {
+		for j := 1; j < len(allDists); j++ {
+			if allDists[i] > allDists[j] {
+				allDists[i], allDists[j] = allDists[j], allDists[i]
+			}
 		}
 	}
 
-	bs_id := mkuuid()
-	storey := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGSTOREY('" + bs_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", $, '', .ELEMENT., 0);\n"
-	fl.WriteString(storey)
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+6) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((0., 0., 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCDIRECTION((0., 0., 1.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCDIRECTION((1., 0., 0.));\n")
-	strhs = hash + 1
-	hash = hash + 6
+	// 3. 重複排除（誤差 1mm = 0.001m 未満）
+	var uniqueDists []float64
+	for _, d := range allDists {
+		if len(uniqueDists) == 0 || math.Abs(d-uniqueDists[len(uniqueDists)-1]) > 1e-3 {
+			uniqueDists = append(uniqueDists, d)
+		}
+	}
 
-	fu_id := mkuuid()
-	stryele := "#" + strconv.Itoa(hash+1) + " = IFCBUILDINGELEMENTPROXY('" + fu_id + "', #2, '" + num + "', '', $, #" + strconv.Itoa(hash+2) + ", #" + strconv.Itoa(hash+9) + ", $, $);\n"
-	fl.WriteString(stryele)
-	fl.WriteString("#" + strconv.Itoa(hash+2) + " = IFCLOCALPLACEMENT(#31, #" + strconv.Itoa(hash+3) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+3) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+4) + ", #" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+8) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+4) + " = IFCCARTESIANPOINT((" + strconv.FormatFloat(x_cen*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(y_cen*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(bottom*1000, 'E', -1, 64) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+5) + " = IFCAXIS2PLACEMENT3D(#" + strconv.Itoa(hash+6) + ", #" + strconv.Itoa(hash+7) + ", #" + strconv.Itoa(hash+8) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+6) + " = IFCCARTESIANPOINT((0., -0., 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+7) + " = IFCDIRECTION((0., 0., 1.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+8) + " = IFCDIRECTION((" + strconv.FormatFloat(x_dir, 'E', -1, 64) + ", " + strconv.FormatFloat(y_dir, 'E', -1, 64) + ", 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+9) + " = IFCPRODUCTDEFINITIONSHAPE('', '', (#" + strconv.Itoa(hash+10) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+10) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'MappedRepresentation', (#" + strconv.Itoa(hash+11) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+11) + " = IFCMAPPEDITEM(#" + strconv.Itoa(hash+12) + ", #" + strconv.Itoa(hash+13) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+12) + " = IFCREPRESENTATIONMAP(#" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+14) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+13) + " = IFCCARTESIANTRANSFORMATIONOPERATOR3D($, $, #" + strconv.Itoa(hash+6) + ", $, $);\n")
-	fl.WriteString("#" + strconv.Itoa(hash+14) + " = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSolid', (#" + strconv.Itoa(hash+15) + "));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+15) + " = IFCEXTRUDEDAREASOLID(#" + strconv.Itoa(hash+16) + ", #" + strconv.Itoa(hash+5) + ", #" + strconv.Itoa(hash+7) + ", " + strconv.FormatFloat(depth, 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+16) + " = IFCRECTANGLEPROFILEDEF(.AREA., $, #" + strconv.Itoa(hash+17) + ", " + strconv.FormatFloat(width/2*1000, 'E', -1, 64) + ", " + strconv.FormatFloat(height/2*1000, 'E', -1, 64) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+17) + " = IFCAXIS2PLACEMENT2D(#" + strconv.Itoa(hash+18) + ", #" + strconv.Itoa(hash+19) + ");\n")
-	fl.WriteString("#" + strconv.Itoa(hash+18) + " = IFCCARTESIANPOINT((0., 0.));\n")
-	fl.WriteString("#" + strconv.Itoa(hash+19) + " = IFCDIRECTION((1., 0.));\n")
+	// 4. 線形補間して mm 単位の [X, Y, Z] を生成
+	var pathMM [][]float64
+	for _, d := range uniqueDists {
+		// 平面座標の補間
+		var x, y float64
+		if d <= 0 {
+			x, y = cords[0][0], cords[0][1]
+		} else if d >= totalLen {
+			last := len(cords) - 1
+			x, y = cords[last][0], cords[last][1]
+		} else {
+			for i := 1; i < len(xyDists)-1; i++ {
+				if d <= xyDists[i] {
+					t := (d - xyDists[i]) / (xyDists[i] - xyDists[i-1])
+					x = cords[i-1][0] + t*(cords[i][0]-cords[i-1][0])
+					y = cords[i-1][1] + t*(cords[i][1]-cords[i-1][1])
+					break
+				}
+			}
+		}
 
-	ss_id := mkuuid()
-	fl.WriteString("#" + strconv.Itoa(hash+20) + " = IFCRELCONTAINEDINSPATIALSTRUCTURE('" + ss_id + "', #2, '', '', (#" + strconv.Itoa(hash+1) + "), #" + strconv.Itoa(strhs) + ");\n")
-	hsend = hash + 20
+		// 縦断座標の補間
+		var z float64
+		if d <= zProfiles[0].Dist {
+			z = zProfiles[0].Z
+		} else if d >= zProfiles[len(zProfiles)-1].Dist {
+			z = zProfiles[len(zProfiles)-1].Z
+		} else {
+			for i := 1; i < len(zProfiles); i++ {
+				if d <= zProfiles[i].Dist {
+					t := (d - zProfiles[i-1].Dist) / (zProfiles[i].Dist - zProfiles[i-1].Dist)
+					z = zProfiles[i-1].Z + t*(zProfiles[i].Z-zProfiles[i-1].Z)
+					break
+				}
+			}
+		}
 
-	return strhs, hsend
+		pathMM = append(pathMM, []float64{x * 1000.0, y * 1000.0, z * 1000.0})
+	}
+	return pathMM
 }
 
-type TextStyle struct {
-	Bold      bool
-	Italic    bool
-	Monospace bool
+// mkIfcMultiDuct は 1列目150φ・2〜4列目125φ の4列×3段多条管をIFC2x3で出力する
+func mkIfcMultiDuct(fl *os.File, num, danmen, zaimate, year string, hash int, pitchX, pitchY float64, pathMM [][]float64) (strhs, hsend int) {
+	curr := hash
+	next := func() int {
+		curr++
+		return curr
+	}
+
+	// 1. IFCBUILDINGSTOREY とローカル配置
+	bsID := mkuuid()
+	strhs = next()
+	stlc := next()
+	p3d := next()
+	pt0 := next()
+	dirZ := next()
+	dirX := next()
+
+	fl.WriteString(fmt.Sprintf("#%d = IFCBUILDINGSTOREY('%s', #2, '%s', $, $, #%d, $, '', .ELEMENT., 0);\n", strhs, bsID, num, stlc))
+	fl.WriteString(fmt.Sprintf("#%d = IFCLOCALPLACEMENT(#31, #%d);\n", stlc, p3d))
+	fl.WriteString(fmt.Sprintf("#%d = IFCAXIS2PLACEMENT3D(#%d, #%d, #%d);\n", p3d, pt0, dirZ, dirX))
+	fl.WriteString(fmt.Sprintf("#%d = IFCCARTESIANPOINT((0., 0., 0.));\n", pt0))
+	fl.WriteString(fmt.Sprintf("#%d = IFCDIRECTION((0., 0., 1.));\n", dirZ))
+	fl.WriteString(fmt.Sprintf("#%d = IFCDIRECTION((1., 0., 0.));\n", dirX))
+
+	// 2. 統合済み3D中心線 (IfcPolyline) の生成
+	var ptRefs []string
+	for _, pt := range pathMM {
+		id := next()
+		fl.WriteString(fmt.Sprintf("#%d = IFCCARTESIANPOINT((%.3f, %.3f, %.3f));\n", id, pt[0], pt[1], pt[2]))
+		ptRefs = append(ptRefs, fmt.Sprintf("#%d", id))
+	}
+	polyLineID := next()
+	fl.WriteString(fmt.Sprintf("#%d = IFCPOLYLINE((%s));\n", polyLineID, strings.Join(ptRefs, ", ")))
+
+	// 3. 4列×3段の異径複合断面 (1列目: 150φ -> 半径75mm, 2〜4列目: 125φ -> 半径62.5mm)
+	const cols = 4
+	const rows = 3
+	var profileRefs []string
+
+	for r := 0; r < rows; r++ {
+		for c := 0; c < cols; c++ {
+			offsetX := startX + float64(c)*pitchX
+			offsetY := startY + float64(r)*pitchY
+
+			// 1列目(c==0)は150φ(半径75mm)、それ以外は125φ(半径62.5mm)
+			radius := 62.5
+			if c == 0 {
+				radius = 75.0
+			}
+
+			pt2dID := next()
+			pos2dID := next()
+			circleID := next()
+
+			fl.WriteString(fmt.Sprintf("#%d = IFCCARTESIANPOINT((%.3f, %.3f));\n", pt2ID, offsetX, offsetY))
+			fl.WriteString(fmt.Sprintf("#%d = IFCAXIS2PLACEMENT2D(#%d, $);\n", pos2dID, pt2dID))
+			fl.WriteString(fmt.Sprintf("#%d = IFCCIRCLEPROFILEDEF(.AREA., $, #%d, %.3f);\n", circleID, pos2dID, radius))
+			profileRefs = append(profileRefs, fmt.Sprintf("#%d", circleID))
+		}
+	}
+
+	compProfileID := next()
+	fl.WriteString(fmt.Sprintf("#%d = IFCCOMPOSITEPROFILEDEF(.AREA., '4x3_MixedDuct', (%s), $);\n", compProfileID, strings.Join(profileRefs, ", ")))
+
+	// 4. スイープソリッド (IfcSurfaceCurveSweptAreaSolid)
+	refPlaneID := next()
+	fl.WriteString(fmt.Sprintf("#%d = IFCPLANE(#%d);\n", refPlaneID, p3d))
+
+	solidID := next()
+	fl.WriteString(fmt.Sprintf("#%d = IFCSURFACECURVESWEPTAREASOLID(#%d, #%d, #%d, $, $, #%d);\n", solidID, compProfileID, p3d, polyLineID, refPlaneID))
+
+	// 5. スタイル（色設定）と形状表現の紐付け
+	styleItemID := next()
+	styleAssignID := next()
+	surfStyleID := next()
+	shadingID := next()
+	colorID := next()
+
+	fl.WriteString(fmt.Sprintf("#%d = IFCSTYLEDITEM(#%d, (#%d), 'MultiDuct Color Style');\n", styleItemID, solidID, styleAssignID))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPRESENTATIONSTYLEASSIGNMENT((#%d));\n", styleAssignID, surfStyleID))
+	fl.WriteString(fmt.Sprintf("#%d = IFCSURFACESTYLE('DuctColor', .BOTH., (#%d));\n", surfStyleID, shadingID))
+	fl.WriteString(fmt.Sprintf("#%d = IFCSURFACESTYLESHADING(#%d);\n", shadingID, colorID))
+	// 電力・通信管路を想定したオレンジ系（または既存のzaimate分岐を流用可）
+	fl.WriteString(fmt.Sprintf("#%d = IFCCOLOURRGB('Duct Orange', 1.0, 0.55, 0.0);\n", colorID))
+
+	shapeRepID := next()
+	prodShapeID := next()
+	segPlaceID := next()
+	segmentID := next()
+	fsID := mkuuid()
+
+	fl.WriteString(fmt.Sprintf("#%d = IFCSHAPEREPRESENTATION(#7, 'Body', 'SweptSolid', (#%d));\n", shapeRepID, styleItemID))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPRODUCTDEFINITIONSHAPE($, $, (#%d));\n", prodShapeID, shapeRepID))
+	fl.WriteString(fmt.Sprintf("#%d = IFCLOCALPLACEMENT(#%d, #%d);\n", segPlaceID, stlc, p3d))
+	fl.WriteString(fmt.Sprintf("#%d = IFCFLOWSEGMENT('%s', #2, '%s', $, $, #%d, #&d, $);\n", segmentID, fsID, num, segPlaceID, prodShapeID))
+
+	// 6. 空間構造との関連付けとプロパティセット
+	relID := next()
+	fl.WriteString(fmt.Sprintf("#%d = IFCRELCONTAINEDINSPATIALSTRUCTURE('%s', #2, 'SpatialRel', $, (#%d), #%d);\n", relID, mkuuid(), segmentID, strhs))
+
+	psetID := next()
+	prop1 := next()
+	prop2 := next()
+	prop3 := next()
+	prop4 := next()
+	relPropID := next()
+
+	fl.WriteString(fmt.Sprintf("#%d = IFCPROPERTYSET('%s', #2, '多条管属性', $, (#%d, #%d, #%d, #%d));\n", psetID, mkuuid(), prop1, prop2, prop3, prop4))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPROPERTYSINGLEVALUE('施設番号', $, IFCLABEL('%s'), $);\n", prop1, num))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPROPERTYSINGLEVALUE('施工年度', $, IFCLABEL('%s'), $);\n", prop2, year))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPROPERTYSINGLEVALUE('管材質', $, IFCLABEL('%s'), $);\n", prop3, zaimate))
+	fl.WriteString(fmt.Sprintf("#%d = IFCPROPERTYSINGLEVALUE('条数構成', $, IFCLABEL(''4列3段 (150φx3, 125φx9)'), $);\n", prop4))
+	// IFC2x3で要素にプロパティを紐付ける正しいエンティティ (IFCRELDEFINESBYPROPERTIES)
+	fl.WriteString(fmt.Sprintf("#%d = IFCRELDEFINESBYPROPERTIES('%s', #2, $, $, (#%d), #%d);\n", relPropID, mkuuid(), segmentID, psetID))
+
+	return strhs, curr
 }
 
 func main() {
@@ -854,78 +1060,78 @@ func main() {
 				log.Printf("管路データの読み込みエラー: %v", err)
 			}
 
-			// 人孔のファイルを開く
-			fp2, er := os.Open("data/manhole_list.txt")
-			if er != nil {
-				log.Fatal(er)
-			}
-			defer fp2.Close()
+			// // 人孔のファイルを開く
+			// fp2, er := os.Open("data/manhole_list.txt")
+			// if er != nil {
+			// 	log.Fatal(er)
+			// }
+			// defer fp2.Close()
 
-			// 人孔のデータを１行ずつ読み込んで処理する
-			scanner2 := bufio.NewScanner(fp2)
-			for scanner2.Scan() {
-				// ここで一行ずつ処理
-				jStr := scanner2.Text()
-				// 右端の「,」を削除，「,」がない行末でもエラーにならない
-				jStr = strings.TrimRight(jStr, ",")
+			// // 人孔のデータを１行ずつ読み込んで処理する
+			// scanner2 := bufio.NewScanner(fp2)
+			// for scanner2.Scan() {
+			// 	// ここで一行ずつ処理
+			// 	jStr := scanner2.Text()
+			// 	// 右端の「,」を削除，「,」がない行末でもエラーにならない
+			// 	jStr = strings.TrimRight(jStr, ",")
 
-				num, katashiki, zaimate, jibanko, karyuelv, cords := pkg.ParseJSON2(jStr)
-				// log.Println("num: ", num)
-				// log.Println("katashiki: ", katashiki)
-				// log.Println("zaimate: ", zaimate)
-				// log.Println("jibanko: ", jibanko)
-				// log.Println("swp_ori: ", swp_ori)
-				// log.Println("karyuelv: ", karyuelv)
-				// log.Println("cords: ", cords)
+			// 	num, katashiki, zaimate, jibanko, karyuelv, cords := pkg.ParseJSON2(jStr)
+			// 	// log.Println("num: ", num)
+			// 	// log.Println("katashiki: ", katashiki)
+			// 	// log.Println("zaimate: ", zaimate)
+			// 	// log.Println("jibanko: ", jibanko)
+			// 	// log.Println("swp_ori: ", swp_ori)
+			// 	// log.Println("karyuelv: ", karyuelv)
+			// 	// log.Println("cords: ", cords)
 
-				// 人孔の下流側の高さ
-				// log.Println("管路の下流側の高さ(mm): ", karyuelv*1000)
-				// 人孔のIFCデータを作成する
-				strhs, hsend := mkIfcMHole(fl, num, katashiki, zaimate, hash, jibanko, karyuelv, cords)
-				// log.Println("strhs: ", strhs)
-				hash = hsend
-				// log.Println("hash: ", hash)
-				stary = append(stary, "#"+strconv.Itoa(strhs))
-				// log.Println("stary: ", stary)
-			}
-			if err := scanner2.Err(); err != nil {
-				log.Printf("人孔データの読み込みエラー: %v", err)
-			}
+			// 	// 人孔の下流側の高さ
+			// 	// log.Println("管路の下流側の高さ(mm): ", karyuelv*1000)
+			// 	// 人孔のIFCデータを作成する
+			// 	strhs, hsend := mkIfcMHole(fl, num, katashiki, zaimate, hash, jibanko, karyuelv, cords)
+			// 	// log.Println("strhs: ", strhs)
+			// 	hash = hsend
+			// 	// log.Println("hash: ", hash)
+			// 	stary = append(stary, "#"+strconv.Itoa(strhs))
+			// 	// log.Println("stary: ", stary)
+			// }
+			// if err := scanner2.Err(); err != nil {
+			// 	log.Printf("人孔データの読み込みエラー: %v", err)
+			// }
 
-			// ボックス（ハンドホール）のファイルを開く
-			fp3, er := os.Open("data/box_list.txt")
-			if er != nil {
-				log.Fatal(er)
-			}
-			defer fp3.Close()
+			// // ボックス（ハンドホール）のファイルを開く
+			// fp3, er := os.Open("data/box_list.txt")
+			// if er != nil {
+			// 	log.Fatal(er)
+			// }
+			// defer fp3.Close()
 
-			// ボックスのデータを１行ずつ読み込んで処理する
-			scanner3 := bufio.NewScanner(fp3)
-			for scanner3.Scan() {
-				// ここで一行ずつ処理
-				jStr := scanner3.Text()
-				// 右端の「,」を削除，「,」がない行末でもエラーにならない
-				jStr = strings.TrimRight(jStr, ",")
+			// // ボックスのデータを１行ずつ読み込んで処理する
+			// scanner3 := bufio.NewScanner(fp3)
+			// for scanner3.Scan() {
+			// 	// ここで一行ずつ処理
+			// 	jStr := scanner3.Text()
+			// 	// 右端の「,」を削除，「,」がない行末でもエラーにならない
+			// 	jStr = strings.TrimRight(jStr, ",")
 
-				num, width, height, jibanko, bottom, cords := pkg.ParseJSON3(jStr)
-				// log.Println("num: ", num)
-				// log.Println("equipment: ", equipment)
-				// log.Println("width: ", width)
-				// log.Println("height: ", height)
-				// log.Println("jiban_ko: ", jibanko)
-				// log.Println("bottom: ", bottom)
+			// 	num, width, height, jibanko, bottom, cords := pkg.ParseJSON3(jStr)
+			// 	// log.Println("num: ", num)
+			// 	// log.Println("equipment: ", equipment)
+			// 	// log.Println("width: ", width)
+			// 	// log.Println("height: ", height)
+			// 	// log.Println("jiban_ko: ", jibanko)
+			// 	// log.Println("bottom: ", bottom)
 
-				// ボックスのIFCデータを作成する
-				strhs, hsend := mkIfcBox(fl, num, hash, width, height, jibanko, bottom, cords)
-				// log.Println("strhs: ", strhs)
-				hash = hsend
-				// log.Println("hash: ", hash)
-				stary = append(stary, "#"+strconv.Itoa(strhs))
-				// log.Println("stary: ", stary)
-			}
-			if err := scanner3.Err(); err != nil {
-				log.Printf("ボックスデータの読み込みエラー: %v", err)
-			}
+			// 	// ボックスのIFCデータを作成する
+			// 	strhs, hsend := mkIfcBox(fl, num, hash, width, height, jibanko, bottom, cords)
+			// 	// log.Println("strhs: ", strhs)
+			// 	hash = hsend
+			// 	// log.Println("hash: ", hash)
+			// 	stary = append(stary, "#"+strconv.Itoa(strhs))
+			// 	// log.Println("stary: ", stary)
+			// }
+			// if err := scanner3.Err(); err != nil {
+			// 	log.Printf("ボックスデータの読み込みエラー: %v", err)
+			// }
 
 			// IfcRelAggregatesの出力
 			// IFCBUILDINGSTOREYの行番号を列記
