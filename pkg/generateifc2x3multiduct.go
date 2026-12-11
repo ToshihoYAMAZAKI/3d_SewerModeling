@@ -103,3 +103,19 @@ func GenerateIFC2x3MultiDuct(filename string, path []Point3D, radius, pitchX, pi
 
 	return os.WriteFile(filename, []byte(sb.String()), 0644)
 }
+
+func main() {
+	path := []Point3D{
+		{X: 0, Y: 0, Z: -1.0},
+		{X: 5, Y: 0, Z: -1.5},
+		{X: 10, Y: 0, Z: -1.5},
+		{X: 10, Y: 15, Z: -1.5},
+		{X: 10, Y: 20, Z: -1.0},
+	}
+	// 管半径0.075m (φ150), 横ピッチ0.20m, 縦ピッチ0.20m, 4列×3段
+	err := GenerateIFC2x3MultiDuct("multiduct_2x3.ifc", path, 0.075, 0.20, 0.20, 4, 3)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("IFC2x3 MultiDuct file generated: multiduct_2x3.ifc")
+}
